@@ -1,11 +1,15 @@
 //! Idea graph: how ideas develop during AI-assisted coding.
 //!
-//! - `model`: types, review state and the four invariants (`validate`).
-//!
-//! Later steps add the tool executors, the OpenRouter loop, storage and
-//! the HTTP handlers.
+//! - `model`: types, review state and the invariants (`validate`).
+//! - `tools`: the agent's tool specs and executors.
+//! - `similarity`: text matching for `find_similar_concepts`.
+//! - `store`: per-project graph persistence (SQLite, JSON document).
+//! - `openrouter`: prompt, model routing and the chat-completions call.
+//! - `handler`: `/api/ideas/*` endpoints and the tool-calling loop.
 
-// Items are wired up step by step; silence dead-code noise until then.
-#![allow(dead_code)]
-
+pub mod handler;
 pub mod model;
+pub mod openrouter;
+pub mod similarity;
+pub mod store;
+pub mod tools;

@@ -77,7 +77,18 @@ pub enum Author {
 pub struct Rejection {
     pub reason: String,
     pub date: String,
+    /// A rejection is a decision, so the agent only ever suggests it.
+    /// Reviewed separately from the version via the `<id>#rejection` id.
+    #[serde(default = "default_suggested")]
+    pub review: Review,
 }
+
+fn default_suggested() -> Review {
+    Review::Suggested
+}
+
+/// Suffix that addresses a version's rejection in confirm/dismiss.
+pub const REJECTION_SUFFIX: &str = "#rejection";
 
 /// Where an idea came from: the chat turn index and a short verbatim
 /// quote of the USER's message (assistant turns never originate ideas).
@@ -185,8 +196,21 @@ impl Graph {
 
     /// Human confirms a suggested version or relation (by id).
     pub fn confirm(&mut self, id: &str) -> Result<(), String> {
+        if let Some(vid) = id.strip_suffix(REJECTION_SUFFIX) {
+            let rej = self
+                .version_mut(vid)
+                .and_then(|v| v.rejection.as_mut())
+                .ok_or_else(|| format!("'{vid}' has no rejection to confirm"))?;
+            rej.review = Review::Confirmed;
+            return Ok(());
+        }
         if let Some(v) = self.version_mut(id) {
             v.review = Review::Confirmed;
+            // Confirming a version also confirms a rejection it carries:
+            // one click on a suggested rejected fork settles both.
+            if let Some(r) = v.rejection.as_mut() {
+                r.review = Review::Confirmed;
+            }
             return Ok(());
         }
         if let Some(r) = self.relations.iter_mut().find(|r| r.id == id) {
@@ -205,6 +229,20 @@ impl Graph {
     /// current again; if that leaves a concept with no versions at all,
     /// the concept goes too, along with relations that mention it.
     pub fn dismiss(&mut self, id: &str) -> Result<(), String> {
+        if let Some(vid) = id.strip_suffix(REJECTION_SUFFIX) {
+            let v = self
+                .version_mut(vid)
+                .ok_or_else(|| format!("no version '{vid}'"))?;
+            match &v.rejection {
+                Some(r) if r.review == Review::Suggested => {
+                    v.rejection = None;
+                    v.status = VersionStatus::Open;
+                    return Ok(());
+                }
+                Some(_) => return Err("confirmed rejections cannot be dismissed".into()),
+                None => return Err(format!("'{vid}' has no rejection to dismiss")),
+            }
+        }
         if let Some(pos) = self.relations.iter().position(|r| r.id == id) {
             if self.relations[pos].review == Review::Confirmed {
                 return Err("confirmed relations cannot be dismissed".into());
@@ -491,7 +529,7 @@ mod tests {
         let e = validate(&g, None);
         assert!(e.iter().any(|m| m.contains("rejection reason")), "{e:?}");
         g.version_mut("todo@f-a").unwrap().rejection =
-            Some(Rejection { reason: "too locked in".into(), date: "2026-01-02".into() });
+            Some(Rejection { reason: "too locked in".into(), date: "2026-01-02".into(), review: Review::Suggested });
         assert!(validate(&g, None).is_empty());
     }
 
@@ -569,6 +607,19 @@ mod tests {
         g.dismiss("b@v1").unwrap();
         assert!(g.concept("b").is_none());
         assert!(g.relations.is_empty());
+        assert!(validate(&g, None).is_empty());
+    }
+
+    #[test]
+    fn dismissing_a_suggested_rejection_reopens_the_fork() {
+        let mut g = base();
+        let mut f = ver("todo@f-a", &["todo@v1"], VersionKind::Fork, VersionStatus::Rejected);
+        f.rejection = Some(Rejection { reason: "r".into(), date: "d".into(), review: Review::Suggested });
+        g.versions.push(f);
+        g.dismiss("todo@f-a#rejection").unwrap();
+        let f = g.version("todo@f-a").unwrap();
+        assert_eq!(f.status, VersionStatus::Open);
+        assert!(f.rejection.is_none());
         assert!(validate(&g, None).is_empty());
     }
 

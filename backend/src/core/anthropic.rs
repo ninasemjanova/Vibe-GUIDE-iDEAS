@@ -14,7 +14,7 @@ use std::time::Duration;
 
 static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 
-fn client() -> &'static reqwest::Client {
+pub(crate) fn client() -> &'static reqwest::Client {
     CLIENT.get_or_init(|| {
         reqwest::Client::builder()
             .pool_max_idle_per_host(0)

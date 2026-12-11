@@ -71,6 +71,8 @@ pub struct AppState {
     // The loopback URL the tool-bridge should POST to. Derived from the
     // `host:port` passed to `create_web_server`.
     pub self_url: String,
+    // Idea graph persistence (same SQLite file as `store`).
+    pub ideas: crate::ideas::store::IdeaStore,
 }
 
 #[derive(Serialize)]
@@ -136,6 +138,9 @@ pub async fn create_web_server(
     };
     let self_url = format!("http://{loopback_host}:{port}/__tools/dispatch");
 
+    let ideas = crate::ideas::store::IdeaStore::open(&crate::core::conversations::resolve_db_path())
+        .map_err(|e| -> Box<dyn std::error::Error> { format!("ideas db open: {e}").into() })?;
+
     let state = AppState {
         active_sessions: Arc::new(Mutex::new(std::collections::HashMap::new())),
         cancel_channels: Arc::new(Mutex::new(std::collections::HashMap::new())),
@@ -146,6 +151,7 @@ pub async fn create_web_server(
         pending_client_tools: Arc::new(Mutex::new(std::collections::HashMap::new())),
         last_heartbeat: Arc::new(Mutex::new(std::collections::HashMap::new())),
         self_url,
+        ideas,
     };
 
     // CORS policy: browser credentials (cookies) must travel with every
@@ -212,6 +218,17 @@ pub async fn create_web_server(
         .route(
             "/api/diagram-search",
             axum::routing::post(crate::diagram::diagram_search),
+        )
+        // Idea graph: agent chat loop (OpenRouter tool calling), graph
+        // reload, and the human's confirm / dismiss.
+        .route(
+            "/api/ideas/chat",
+            axum::routing::post(crate::ideas::handler::ideas_chat),
+        )
+        .route("/api/ideas/graph", get(crate::ideas::handler::get_graph))
+        .route(
+            "/api/ideas/review",
+            axum::routing::post(crate::ideas::handler::review),
         )
         // Batch ingest for the interaction log (user-study telemetry).
         // Fire-and-forget from the frontend; rows keyed by guest cookie.
