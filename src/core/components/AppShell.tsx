@@ -26,6 +26,7 @@ import {
   useProject,
 } from "@/core/project";
 import { DiagramCanvas, type DiagramView } from "@/features/diagram";
+import { IdeaGraphPanel } from "@/features/ideas";
 import { getStudyMode } from "@/core/studyMode";
 import { hasSyncHandle } from "@/core/folderSync";
 
@@ -406,6 +407,17 @@ function CodePanel() {
 
 function DiagramPanel() {
   const [view, setView] = useState<DiagramView>("overview");
+  // Which of the two views this panel shows. BOTH stay mounted (the
+  // inactive one is only made invisible, never unmounted, per the layout
+  // note at the top of this file), so the diagram keeps its state and
+  // measured size while the ideas graph is open.
+  const [tab, setTab] = useState<"diagram" | "ideas">("diagram");
+  const ideasOpen = tab === "ideas";
+  const pickTab = (next: "diagram" | "ideas") => {
+    if (next === tab) return;
+    logEvent("ideas-tab", { tab: next });
+    setTab(next);
+  };
   // Mount point for the diagram feature's intent chip. The chip lives in
   // the feature (it owns the state) and portals itself here so it sits in
   // the header chrome instead of floating over the canvas. Callback ref so
@@ -428,23 +440,88 @@ function DiagramPanel() {
       {/* relative z-30 so the intent chip's popover can hang below the header
        *  and still paint over the canvas (a later sibling in the flow). */}
       <div className={`${PANEL_HEADER} relative z-30 justify-between gap-3`}>
-        <span className="shrink-0">Diagram Block</span>
+        <div className="flex shrink-0 items-center gap-1" role="tablist">
+          <PanelTab active={!ideasOpen} onClick={() => pickTab("diagram")}>
+            Diagram Block
+          </PanelTab>
+          <PanelTab active={ideasOpen} onClick={() => pickTab("ideas")}>
+            Ideas
+          </PanelTab>
+        </div>
         <div
           ref={setHeaderSlot}
-          className="flex min-w-0 flex-1 items-center justify-start"
+          className={`min-w-0 flex-1 items-center justify-start ${
+            ideasOpen ? "hidden" : "flex"
+          }`}
         />
-        <div ref={setHeaderSearchSlot} className="flex shrink-0 items-center" />
-        <div ref={setHeaderRightSlot} className="flex shrink-0 items-center" />
+        <div
+          ref={setHeaderSearchSlot}
+          className={`shrink-0 items-center ${ideasOpen ? "hidden" : "flex"}`}
+        />
+        <div
+          ref={setHeaderRightSlot}
+          className={`shrink-0 items-center ${ideasOpen ? "hidden" : "flex"}`}
+        />
       </div>
-      <div className="min-h-0 flex-1">
-        <DiagramCanvas
-          view={view}
-          onViewChange={setView}
-          headerSlot={headerSlot}
-          headerSearchSlot={headerSearchSlot}
-          headerRightSlot={headerRightSlot}
-        />
+      <div className="relative min-h-0 flex-1">
+        {/* Inactive view: opacity-0 + inert, NOT `invisible`. React Flow
+         *  nodes carry an inline `visibility: visible` that overrides an
+         *  inherited `hidden`, so they would show through the other tab. */}
+        <div
+          className={`absolute inset-0 ${
+            ideasOpen ? "pointer-events-none opacity-0" : ""
+          }`}
+          {...inertWhen(ideasOpen)}
+        >
+          <DiagramCanvas
+            view={view}
+            onViewChange={setView}
+            headerSlot={headerSlot}
+            headerSearchSlot={headerSearchSlot}
+            headerRightSlot={headerRightSlot}
+          />
+        </div>
+        <div
+          className={`absolute inset-0 ${
+            ideasOpen ? "" : "pointer-events-none opacity-0"
+          }`}
+          {...inertWhen(!ideasOpen)}
+        >
+          <IdeaGraphPanel />
+        </div>
       </div>
     </div>
+  );
+}
+
+/** `inert` takes a subtree out of focus order and pointer input. React 18's
+ *  types do not know the attribute, hence the cast. */
+function inertWhen(on: boolean): Record<string, string> {
+  return on ? { inert: "" } : {};
+}
+
+function PanelTab({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={`rounded px-2 py-1 text-sm font-medium transition-colors ${
+        active
+          ? "bg-white/70 text-[#2B2B29] shadow-sm"
+          : "text-[#6E6D68] hover:bg-black/[0.06] hover:text-[#33322F]"
+      }`}
+    >
+      {children}
+    </button>
   );
 }
