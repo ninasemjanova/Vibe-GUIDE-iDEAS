@@ -11,27 +11,21 @@ use std::time::Duration;
 
 use super::model::{Graph, Review};
 
-pub const DEFAULT_MODEL: &str = "anthropic/claude-haiku-5.5";
-pub const DEFAULT_MODEL_COMPLEX: &str = "anthropic/claude-sonnet-5.5";
 pub const MAX_ROUNDS: usize = 8;
 const URL: &str = "https://openrouter.ai/api/v1/chat/completions";
 
 pub fn api_key() -> Option<String> {
-    std::env::var("OPENROUTER_API_KEY").ok().filter(|k| !k.is_empty())
+    crate::core::anthropic::openrouter_key()
 }
 
+/// `OPENROUTER_MODEL` (default Claude Haiku): plain additions.
 pub fn simple_model() -> String {
-    std::env::var("OPENROUTER_MODEL")
-        .ok()
-        .filter(|m| !m.is_empty())
-        .unwrap_or_else(|| DEFAULT_MODEL.into())
+    crate::core::anthropic::openrouter_model(crate::core::anthropic::Tier::Simple)
 }
 
+/// `OPENROUTER_MODEL_COMPLEX` (default Claude Sonnet): structural moves.
 pub fn complex_model() -> String {
-    std::env::var("OPENROUTER_MODEL_COMPLEX")
-        .ok()
-        .filter(|m| !m.is_empty())
-        .unwrap_or_else(|| DEFAULT_MODEL_COMPLEX.into())
+    crate::core::anthropic::openrouter_model(crate::core::anthropic::Tier::Complex)
 }
 
 /// Words that signal a structural move (pivot, fork, rejection, merge)

@@ -231,9 +231,10 @@ fn validate(mut result: DiagramSearchResult, req: &DiagramSearchRequest) -> Diag
 pub async fn diagram_search(
     Json(req): Json<DiagramSearchRequest>,
 ) -> Json<ApiResponse<DiagramSearchResult>> {
-    let api_key = match std::env::var("ANTHROPIC_API_KEY") {
-        Ok(k) if !k.is_empty() => k,
-        _ => return Json(ApiResponse::error("ANTHROPIC_API_KEY not set".into())),
+    let Some(creds) = crate::core::anthropic::credentials() else {
+        return Json(ApiResponse::error(
+            crate::core::anthropic::NO_KEY_MESSAGE.into(),
+        ));
     };
 
     if req.query.trim().is_empty() {
@@ -263,7 +264,7 @@ missing to true and return no hits rather than guessing.",
     // normal case, since people search while waiting on the agent) then bill
     // the bulk of the request at cache-read rates.
     let body = json!({
-        "model": "claude-opus-5",
+        "model": creds.model(crate::core::anthropic::Tier::Complex, "claude-opus-5"),
         "max_tokens": 2048,
         "output_config": {
             "effort": "low",
@@ -283,7 +284,7 @@ missing to true and return no hits rather than guessing.",
         }]
     });
 
-    let resp = match crate::core::anthropic::post_messages(&api_key, &body).await {
+    let resp = match crate::core::anthropic::post_messages(&creds, &body).await {
         Ok(r) => r,
         Err(e) => return Json(ApiResponse::error(format!("anthropic request failed: {e}"))),
     };

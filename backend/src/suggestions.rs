@@ -57,6 +57,7 @@ no prose, no explanation:\n\
         use tokio::io::AsyncWriteExt;
         let mut child = tokio::process::Command::new(&claude_path)
             .env_remove("ANTHROPIC_API_KEY")
+            .env_remove("OPENROUTER_API_KEY")
             .arg("-p")
             .arg("--model")
             .arg("sonnet")

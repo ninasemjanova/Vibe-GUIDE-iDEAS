@@ -65,6 +65,7 @@ pub(super) async fn execute_claude_command(
     // The chat CLI must run on the user's claude.ai subscription, so the
     // key must not leak into the child process.
     cmd.env_remove("ANTHROPIC_API_KEY");
+    cmd.env_remove("OPENROUTER_API_KEY");
     // `-p` with NO inline prompt: the prompt goes in via stdin (see below)
     // and the system prompt via a file, keeping the command line tiny.
     // Windows caps a command line at 32,767 chars; with the prompt and the

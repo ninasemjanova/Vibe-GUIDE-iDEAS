@@ -74,6 +74,7 @@ fn build_initial_user_content(
 /// (initial user message, then assistant+tool_result pairs).
 fn build_diagram_body(
     view: &str,
+    model: &str,
     messages: &[serde_json::Value],
 ) -> Option<serde_json::Value> {
     let (system_text, tools) = match view {
@@ -85,7 +86,7 @@ fn build_diagram_body(
     };
 
     Some(json!({
-        "model": "claude-sonnet-4-6",
+        "model": model,
         "max_tokens": 16000,
         "stream": true,
         "system": [
@@ -116,13 +117,13 @@ pub async fn generate_diagram(Json(req): Json<DiagramRequest>) -> Response {
         req.project_context.len()
     );
 
-    let api_key = match std::env::var("ANTHROPIC_API_KEY") {
-        Ok(k) if !k.is_empty() => k,
-        _ => {
-            eprintln!("📐 ❌ ANTHROPIC_API_KEY not set");
-            return ndjson_error("ANTHROPIC_API_KEY not set".into());
-        }
+    let Some(creds) = crate::core::anthropic::credentials() else {
+        eprintln!("📐 ❌ {}", crate::core::anthropic::NO_KEY_MESSAGE);
+        return ndjson_error(crate::core::anthropic::NO_KEY_MESSAGE.into());
     };
+    // All four views are multi-turn tool use: the complex tier.
+    let model = creds.model(crate::core::anthropic::Tier::Complex, "claude-sonnet-4-6");
+    eprintln!("📐 provider={:?} model={model}", creds.provider);
 
     let chat_block = req
         .chat_context
@@ -156,7 +157,7 @@ pub async fn generate_diagram(Json(req): Json<DiagramRequest>) -> Response {
         .unwrap_or_default();
 
     // Validate view up front so we don't enter the stream with garbage.
-    if build_diagram_body(&req.view, &[]).is_none() {
+    if build_diagram_body(&req.view, &model, &[]).is_none() {
         return ndjson_error(format!("unknown view: {}", req.view));
     }
 
@@ -187,7 +188,7 @@ pub async fn generate_diagram(Json(req): Json<DiagramRequest>) -> Response {
         let mut turn_idx = 0usize;
 
         'outer: while turn_idx < MAX_DIAGRAM_TURNS {
-            let body = match build_diagram_body(&view, &messages) {
+            let body = match build_diagram_body(&view, &model, &messages) {
                 Some(b) => b,
                 None => {
                     let err = format!("{}\n", json!({ "kind": "error", "message": "unknown view" }));
@@ -196,7 +197,7 @@ pub async fn generate_diagram(Json(req): Json<DiagramRequest>) -> Response {
                 }
             };
 
-            let resp = match crate::core::anthropic::post_messages(&api_key, &body).await {
+            let resp = match crate::core::anthropic::post_messages(&creds, &body).await {
                 Ok(r) => r,
                 Err(e) => {
                     eprintln!("📐 ❌ anthropic request failed (turn {turn_idx}): {e}");

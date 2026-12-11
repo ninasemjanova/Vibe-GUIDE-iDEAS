@@ -1,6 +1,7 @@
 //! Reusable core plumbing shared by every fork of this template.
 //!
-//! - `anthropic`: shared retrying HTTP path to the Anthropic Messages API.
+//! - `anthropic`: shared retrying HTTP path to the Anthropic Messages API
+//!   (directly, or via OpenRouter when only `OPENROUTER_API_KEY` is set).
 //! - `cookies`: HMAC-signed guest-session cookie middleware.
 //! - `conversations`: SQLite-backed conversation + message store.
 //! - `ratelimit`: per-cookie messages-per-minute and concurrent-session budgets.

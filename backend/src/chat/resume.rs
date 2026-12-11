@@ -42,6 +42,7 @@ pub(super) async fn resume_claude_command(
     let mut cmd = Command::new(&claude_path);
     // Diagram-only key must not leak into the chat CLI (subscription auth).
     cmd.env_remove("ANTHROPIC_API_KEY");
+    cmd.env_remove("OPENROUTER_API_KEY");
     // Prompt via stdin, system prompt via file — see execute.rs: keeps
     // the command line under the 32,767-char Windows cap.
     let mut args: Vec<String> = vec![

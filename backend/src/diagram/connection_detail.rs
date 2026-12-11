@@ -82,9 +82,10 @@ fn build_source_block(files: &[FileBlob]) -> String {
 pub async fn connection_detail(
     Json(req): Json<ConnectionDetailRequest>,
 ) -> Json<ApiResponse<ConnectionDetailResult>> {
-    let api_key = match std::env::var("ANTHROPIC_API_KEY") {
-        Ok(k) if !k.is_empty() => k,
-        _ => return Json(ApiResponse::error("ANTHROPIC_API_KEY not set".into())),
+    let Some(creds) = crate::core::anthropic::credentials() else {
+        return Json(ApiResponse::error(
+            crate::core::anthropic::NO_KEY_MESSAGE.into(),
+        ));
     };
 
     let source = build_source_block(&req.files);
@@ -121,13 +122,13 @@ is nothing genuinely non-obvious. Do NOT restate the summaries.\n\
     );
 
     let body = json!({
-        "model": "claude-sonnet-4-6",
+        "model": creds.model(crate::core::anthropic::Tier::Simple, "claude-sonnet-4-6"),
         "max_tokens": 1024,
         "system": "You explain how two parts of a codebase are wired together, in plain non-technical language, grounded only in the source you are given. You never invent mechanisms and you output only the requested JSON.",
         "messages": [ { "role": "user", "content": prompt } ]
     });
 
-    let resp = match crate::core::anthropic::post_messages(&api_key, &body).await {
+    let resp = match crate::core::anthropic::post_messages(&creds, &body).await {
         Ok(r) => r,
         Err(e) => {
             return Json(ApiResponse::error(format!("anthropic request failed: {e}")))

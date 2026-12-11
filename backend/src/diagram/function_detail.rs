@@ -79,9 +79,10 @@ fn build_source_block(files: &[FileBlob]) -> String {
 pub async fn function_detail(
     Json(req): Json<FunctionDetailRequest>,
 ) -> Json<ApiResponse<FunctionDetailResult>> {
-    let api_key = match std::env::var("ANTHROPIC_API_KEY") {
-        Ok(k) if !k.is_empty() => k,
-        _ => return Json(ApiResponse::error("ANTHROPIC_API_KEY not set".into())),
+    let Some(creds) = crate::core::anthropic::credentials() else {
+        return Json(ApiResponse::error(
+            crate::core::anthropic::NO_KEY_MESSAGE.into(),
+        ));
     };
 
     let source = build_source_block(&req.files);
@@ -128,13 +129,13 @@ Return ONLY valid JSON, no markdown fences, in exactly this shape:\n\
     };
 
     let body = json!({
-        "model": "claude-sonnet-4-6",
+        "model": creds.model(crate::core::anthropic::Tier::Simple, "claude-sonnet-4-6"),
         "max_tokens": 1024,
         "system": "You translate code into plain, non-technical language. You never invent behavior that is not in the source. You output only the requested JSON.",
         "messages": [ { "role": "user", "content": prompt } ]
     });
 
-    let resp = match crate::core::anthropic::post_messages(&api_key, &body).await {
+    let resp = match crate::core::anthropic::post_messages(&creds, &body).await {
         Ok(r) => r,
         Err(e) => {
             return Json(ApiResponse::error(format!("anthropic request failed: {e}")))
