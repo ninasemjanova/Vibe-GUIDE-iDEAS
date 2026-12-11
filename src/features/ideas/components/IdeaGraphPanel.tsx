@@ -1,51 +1,35 @@
-import { useCallback, useState } from "react";
-import { SAMPLE_GRAPH } from "../sampleGraph";
-import type { IdeaGraph } from "../types";
+import { useIdeaGraph } from "../useIdeaGraph";
 import { IdeaGraphView } from "./IdeaGraphView";
+import { IdeasChat } from "./IdeasChat";
 
 /**
- * The ideas panel. Step 3: renders the hard-coded sample graph, with
- * confirm / dismiss applied locally so the visual states can be tried.
- * (The chat box and the backend connection are added in step 4.)
+ * The ideas panel: the idea graph on top, the agent chat below. The
+ * graph is whatever the backend last validated; the chat is how the
+ * user changes it, and Confirm / Dismiss on the graph are the human's
+ * review of what the agent suggested.
  */
 export function IdeaGraphPanel() {
-  const [graph, setGraph] = useState<IdeaGraph>(SAMPLE_GRAPH);
-
-  const confirm = useCallback((id: string) => {
-    setGraph((g) => ({
-      ...g,
-      versions: g.versions.map((v) => {
-        if (id === `${v.id}#rejection` && v.rejection)
-          return { ...v, rejection: { ...v.rejection, review: "confirmed" } };
-        if (id !== v.id) return v;
-        return {
-          ...v,
-          review: "confirmed",
-          ...(v.rejection
-            ? { rejection: { ...v.rejection, review: "confirmed" as const } }
-            : {}),
-        };
-      }),
-      relations: g.relations.map((r) =>
-        r.id === id ? { ...r, review: "confirmed" } : r,
-      ),
-    }));
-  }, []);
-
-  const dismiss = useCallback((id: string) => {
-    setGraph((g) => ({
-      ...g,
-      versions: g.versions.filter((v) => v.id !== id),
-      relations: g.relations.filter((r) => r.id !== id),
-    }));
-  }, []);
-
+  const ideas = useIdeaGraph();
   return (
-    <div className="relative h-full">
-      <IdeaGraphView graph={graph} onConfirm={confirm} onDismiss={dismiss} />
-      <span className="pointer-events-none absolute left-3 top-3 rounded-full border border-[#D9D7D2] bg-white/90 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[#8A8276]">
-        sample graph
-      </span>
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="relative min-h-0 flex-1">
+        <IdeaGraphView
+          graph={ideas.graph}
+          onConfirm={ideas.confirm}
+          onDismiss={ideas.dismiss}
+        />
+      </div>
+      <div className="h-[34%] min-h-[190px] shrink-0">
+        <IdeasChat
+          messages={ideas.messages}
+          busy={ideas.busy}
+          error={ideas.error}
+          model={ideas.model}
+          onSend={(t) => void ideas.send(t)}
+          onCancel={ideas.cancel}
+          onReset={ideas.reset}
+        />
+      </div>
     </div>
   );
 }
