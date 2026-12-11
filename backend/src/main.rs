@@ -6,6 +6,7 @@ mod conversations;
 mod core;
 mod diagram;
 mod examples;
+mod ideas;
 mod logging;
 mod run_tests;
 mod suggestions;
